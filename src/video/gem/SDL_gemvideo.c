@@ -1285,7 +1285,7 @@ static void GEM_RefreshWindow(_THIS, int winhandle, GRECT *rect)
 		int x1,x2;
 
 		x1 = pxy[0] & ~15;
-		x2 = pxy[2];
+		x2 = pxy[2] + 1;
 		if (x2 & 15) {
 			x2 = (x2 | 15) +1;
 		}
