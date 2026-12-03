@@ -208,6 +208,8 @@ static SDL_VideoDevice *XBIOS_CreateDevice(int devindex)
 	device->FreeHWSurface = XBIOS_FreeHWSurface;
 	device->InitOSKeymap = XBIOS_InitOSKeymap;
 
+	device->handles_any_size = 1;
+
 #if SDL_VIDEO_OPENGL
 	/* OpenGL functions */
 	device->GL_LoadLibrary = SDL_AtariGL_LoadLibrary;
@@ -457,7 +459,7 @@ static void XBIOS_FreeBuffers(_THIS)
 static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current,
 				int width, int height, int bpp, Uint32 flags)
 {
-	int mode, new_depth;
+	int mode, best, new_depth;
 	int num_buffers;
 	xbiosmode_t *new_video_mode;
 	Uint32 new_screen_size;
@@ -467,19 +469,25 @@ static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current,
 	/* Free current buffers */
 	XBIOS_FreeBuffers(this);
 
-	/* Try to set the requested linear video mode */
+	/* Use the smallest listed mode the requested size fits in.
+	   SDL_SetVideoMode() centers the surface inside it. */
 	bpp = (bpp+7)/8-1;
-	for ( mode=0; SDL_modelist[bpp][mode]; ++mode ) {
-		if ( (SDL_modelist[bpp][mode]->w == width) &&
-		     (SDL_modelist[bpp][mode]->h == height) ) {
-			break;
+	best = -1;
+	for (mode=0; SDL_modelist[bpp][mode]; ++mode) {
+		const SDL_Rect *r = SDL_modelist[bpp][mode];
+
+		if ((r->w >= width) && (r->h >= height) &&
+		    (best < 0 || r->w * r->h < SDL_modelist[bpp][best]->w * SDL_modelist[bpp][best]->h)) {
+			best = mode;
 		}
 	}
-	if ( SDL_modelist[bpp][mode] == NULL ) {
+	if (best < 0) {
 		SDL_SetError("Couldn't find requested mode in list");
 		return(NULL);
 	}
-	new_video_mode = SDL_xbiosmode[bpp][mode];
+	width = SDL_modelist[bpp][best]->w;
+	height = SDL_modelist[bpp][best]->h;
+	new_video_mode = SDL_xbiosmode[bpp][best];
 
 	modeflags = SDL_FULLSCREEN | SDL_PREALLOC | SDL_HWPALETTE;
 	/* By default keep the hardware flag */
