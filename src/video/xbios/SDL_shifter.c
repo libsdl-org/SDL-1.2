@@ -29,7 +29,6 @@
 #include <mint/cookie.h>
 #include <mint/osbind.h>
 
-#include "../ataricommon/SDL_atarimxalloc_c.h"
 #include "../ataricommon/SDL_atariprocterm_c.h"
 #include "../ataricommon/SDL_atarixbra_c.h"
 
@@ -112,7 +111,7 @@ static int SHIFTER_Available(void)
 			return 0;
 	}
 
-	return Atari_CheckAccess((void *) &SDL_Shifter_palcount, sizeof(SDL_Shifter_palcount));
+	return 1;
 }
 
 static int allocVbuffers(_THIS, const xbiosmode_t *new_video_mode, int num_buffers, int bufsize)

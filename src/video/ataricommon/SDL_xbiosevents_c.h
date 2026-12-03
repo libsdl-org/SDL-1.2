@@ -30,16 +30,13 @@
 #ifndef _SDL_ATARI_XBIOSEVENTS_H_
 #define _SDL_ATARI_XBIOSEVENTS_H_
 
-#include "../SDL_sysvideo.h"
-
-/* Hidden "this" pointer for the video functions */
-#define _THIS	SDL_VideoDevice *this
+#include "SDL_stdinc.h"
 
 #define ATARI_XBIOS_MOUSEEVENTS (1<<0)
 #define ATARI_XBIOS_JOYSTICKEVENTS (1<<1)
 #define ATARI_XBIOS_KEYBOARDEVENTS (1<<2)
 
-extern void AtariXbios_InitOSKeymap(_THIS);
+extern void AtariXbios_InitEvents(void);
 
 extern void SDL_AtariXbios_InstallVectors(int vectors_mask);
 extern void SDL_AtariXbios_LockMousePosition(SDL_bool lockPosition);

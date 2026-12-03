@@ -43,7 +43,7 @@ SDL_bool SDL_AtariXbios_IsKeyboardVectorSupported()
 	return tos_header->os_version >= 0x0200 || Getcookie(C_MagX, NULL) == C_FOUND;
 }
 
-void AtariXbios_InitOSKeymap(_THIS)
+void AtariXbios_InitEvents(void)
 {
 	/* The GEM driver installs its own selection of these */
 	int vectors_mask;

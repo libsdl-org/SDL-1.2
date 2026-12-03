@@ -30,11 +30,8 @@
 #ifndef _SDL_ATARI_IKBDEVENTS_H_
 #define _SDL_ATARI_IKBDEVENTS_H_
 
-#include "../SDL_sysvideo.h"
+#include "SDL_stdinc.h"
 
-/* Hidden "this" pointer for the video functions */
-#define _THIS	SDL_VideoDevice *this
-
-extern void AtariIkbd_InitOSKeymap(_THIS);
+extern void AtariIkbd_InitEvents(void);
 
 #endif /* _SDL_ATARI_IKBDEVENTS_H_ */

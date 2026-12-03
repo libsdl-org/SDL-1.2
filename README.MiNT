@@ -36,6 +36,11 @@ II. Building the Simple DirectMedia Layer test programs:
 
   Do the classic configure, then make.
 
+  Always use 'sdl-config --libs' or 'pkg-config --libs sdl' when linking SDL
+  in to get the proper flags and libraries. '-Wl,--msuper-memory' is one of
+  flags, it prevents crashing of SDL-linked programs in FreeMiNT with memory
+  protection. Alternatively, use 'flags -S <executable>' to achieve the same.
+
   Run them !
 
 ==============================================================================

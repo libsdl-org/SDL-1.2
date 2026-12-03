@@ -41,7 +41,6 @@
 #include "SDL_atarikeys.h"
 #include "SDL_atarimch.h"
 #include "SDL_atarievents_c.h"
-#include "SDL_atarimxalloc_c.h"
 #include "SDL_atariprocterm_c.h"
 #include "SDL_xbiosevents_c.h"
 
@@ -176,12 +175,6 @@ void SDL_Atari_InstallVectors(void (*install)(void), void (*restore)(void))
 	pending_mousex = pending_mousey = 0;
 
 	kstate = Kbshift(-1) & (K_RSHIFT | K_LSHIFT | K_CTRL | K_ALT | K_CAPSLOCK | K_ALTGR);
-
-	/* All the vectors write into this module's variables */
-	if (!Atari_CheckAccess((void *) SDL_Atari_queue, sizeof(SDL_Atari_queue))) {
-		fprintf(stderr, "Insufficient privileges to install interrupt vectors. Set application's PRGFLAGS to Super.\n");
-		return;
-	}
 
 	if (!SDL_Atari_AddProcterm(restore)) {
 		return;

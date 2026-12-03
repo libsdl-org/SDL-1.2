@@ -22348,6 +22348,8 @@ case "$host" in
         CheckAtariLdg
         CheckAtariOSMesa
         CheckPTH
+        # SDL's interrupt handlers write into the program's memory
+        SDL_LIBS="$SDL_LIBS -Wl,--msuper-memory"
         # Set up files for the audio library
         if test x$enable_threads = xyes -a x$enable_pth = xyes; then
             if test x$enable_audio = xyes; then

@@ -72,6 +72,7 @@
 /* Initialization/Query functions */
 static int XBIOS_VideoInit(_THIS, SDL_PixelFormat *vformat);
 static int XBIOS_InitEvents(_THIS);
+static void XBIOS_InitOSKeymap(_THIS);
 static void XBIOS_PumpEvents(_THIS);
 static SDL_Rect **XBIOS_ListModes(_THIS, SDL_PixelFormat *format, Uint32 flags);
 static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current, int width, int height, int bpp, Uint32 flags);
@@ -205,6 +206,7 @@ static SDL_VideoDevice *XBIOS_CreateDevice(int devindex)
 	device->UnlockHWSurface = XBIOS_UnlockHWSurface;
 	device->FlipHWSurface = XBIOS_FlipHWSurface;
 	device->FreeHWSurface = XBIOS_FreeHWSurface;
+	device->InitOSKeymap = XBIOS_InitOSKeymap;
 
 #if SDL_VIDEO_OPENGL
 	/* OpenGL functions */
@@ -311,14 +313,12 @@ void SDL_XBIOS_AddMode(_THIS, int actually_add, const xbiosmode_t *modeinfo)
    IKBD, see SDL_ATARI_EVENTSDRIVER in README.MiNT */
 static int XBIOS_InitEvents(_THIS)
 {
-	SDL_Atari_InitInternalKeymap(this);
-
 	switch (SDL_Atari_GetEventsDriver(SDL_FALSE)) {
 		case ATARI_EVENTS_IKBD:
-			this->InitOSKeymap = AtariIkbd_InitOSKeymap;
+			AtariIkbd_InitEvents();
 			break;
 		case ATARI_EVENTS_XBIOS:
-			this->InitOSKeymap = AtariXbios_InitOSKeymap;
+			AtariXbios_InitEvents();
 			break;
 		default:
 			return(-1);
@@ -326,6 +326,11 @@ static int XBIOS_InitEvents(_THIS)
 	this->PumpEvents = XBIOS_PumpEvents;
 
 	return(0);
+}
+
+static void XBIOS_InitOSKeymap(_THIS)
+{
+	SDL_Atari_InitInternalKeymap(this);
 }
 
 static void XBIOS_PumpEvents(_THIS)
@@ -340,10 +345,12 @@ static int XBIOS_VideoInit(_THIS, SDL_PixelFormat *vformat)
 {
 	int i;
 
-	if (XBIOS_InitEvents(this) < 0)
+	if (!GEM_CommonInit(&GEM_ap_id, &VDI_handle))
 		return(-1);
 
-	if (!GEM_CommonInit(&GEM_ap_id, &VDI_handle))
+	/* Without an AES, GEM_CommonInit() opens the VDI workstation, which
+	   takes over the mouse vector, so install the vectors after it */
+	if (XBIOS_InitEvents(this) < 0)
 		return(-1);
 
 	GEM_CommonCreateMenubar(this);

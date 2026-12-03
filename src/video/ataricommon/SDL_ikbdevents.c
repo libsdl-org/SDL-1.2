@@ -31,7 +31,7 @@
 #include "SDL_ikbdevents_c.h"
 #include "SDL_ikbdinterrupt_s.h"
 
-void AtariIkbd_InitOSKeymap(_THIS)
+void AtariIkbd_InitEvents(void)
 {
 	SDL_Atari_InstallVectors(SDL_AtariIkbd_Install, SDL_AtariIkbd_Restore);
 }
