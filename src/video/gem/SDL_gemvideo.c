@@ -546,6 +546,10 @@ static int GEM_VideoInit(_THIS, SDL_PixelFormat *vformat)
 
 	/* Fill video modes list */
 	SDL_modelist[0] = SDL_malloc(sizeof(SDL_Rect));
+	if (SDL_modelist[0] == NULL) {
+		SDL_OutOfMemory();
+		return -1;
+	}
 	SDL_modelist[0]->x = 0;
 	SDL_modelist[0]->y = 0;
 	SDL_modelist[0]->w = VDI_w;
