@@ -755,6 +755,10 @@ static SDL_Surface *GEM_SetVideoMode(_THIS, SDL_Surface *current,
 		GEM_ClearScreen(this);
 
 		modeflags |= SDL_FULLSCREEN;
+		/* The screen can't flip, so when double buffering is asked for,
+		 * SDL_SetVideoMode() puts a shadow surface in front of this one:
+		 * the program draws into RAM, as without direct screen access.
+		 */
 		if (VDI_screen && (VDI_format==VDI_FORMAT_PACK) && !use_shadow1) {
 			modeflags |= SDL_HWSURFACE;
 		} else {

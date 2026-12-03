@@ -152,8 +152,31 @@ Shifter video:
 
 	Same modes as xbios video.
 
-	SDL_TRIPLEBUF is supported. Xbios video treats SDL_TRIPLEBUF as
-	SDL_DOUBLEBUF.
+	SDL_TRIPLEBUF is supported: page flipping with two back buffers.
+
+	SDL_Flip() always waits for the next vertical blank sync if the
+	previous SDL_Flip() returned during the same screen refresh (the
+	time from one vertical blank to the next) as the current call. So
+	programs calling SDL_Flip() more often than the screen refreshes
+	behave the same way as with double buffering.
+
+	Otherwise SDL_Flip() returns at once and the frame is shown at the
+	next vertical blank. This is what triple buffering is for: with
+	double buffering, a frame slightly longer than one refresh would
+	wait for the next vertical blank, and the program would drop to
+	half the refresh rate.
+
+	If another frame is flipped before that vertical blank (typically
+	a fast frame after a slow one), it replaces the frame waiting to
+	be shown, which is then never shown. The newer frame is more up to
+	date, and queueing it behind the older one would show it one
+	refresh later.
+
+	The order of screen buffers is also maintained: the buffer
+	returned after SDL_Flip() holds the frame from exactly three
+	SDL_Flip() calls ago.
+
+	Xbios video treats SDL_TRIPLEBUF as SDL_DOUBLEBUF.
 
 Xbios video:
 	Video chip is detected using the _VDO cookie.
@@ -181,19 +204,30 @@ Xbios video:
 	Clones and any machine with monochrome monitor:
 		Not supported.
 
-	Beware: As of 2025-09-07, it is solely the developer's responsibility to
-	decide whether SDL_SetVideoMode should be called with SDL_SWSURFACE or
-	SDL_HWSURFACE (including SDL_DOUBLEBUF).
+	SDL_SWSURFACE or SDL_HWSURFACE: choose by how the program draws.
 
-	In the case of SDL_SWSURFACE, a shadow buffer will be created, and all
-	rendering will be done there until SDL_UpdateRect or SDL_UpdateRects is
-	called.
+	- It prepares whole frames in its own buffer (typical for DOS ports)
+	  and only copies them to the screen: use SDL_HWSURFACE, as
+	  SDL_SWSURFACE would just add a second copy of every frame. Copy the
+	  frame with SDL_BlitSurface (SDL_CreateRGBSurfaceFrom wraps an
+	  existing buffer), which uses the fastest routine available; a plain
+	  memcpy is nearly as good. A hand-written per-pixel loop is not.
 
-	The decision should depend on how the framebuffer is used. If the SDL
-	application already maintains its own framebuffer and SDL is used
-	merely as a display device, use SDL_HWSURFACE. If the framebuffer is
-	accessed on a per-pixel basis —or if pixels are read multiple times—
-	prefer SDL_SWSURFACE.
+	- It writes, or worse reads, individual pixels of the screen surface:
+	  use SDL_SWSURFACE, so this happens in RAM instead of video memory.
+	  Adding SDL_DOUBLEBUF would make it a hardware surface again, so
+	  there is no double or triple buffering this way. If buffering is
+	  wanted, set the video mode with SDL_HWSURFACE|SDL_TRIPLEBUF and look
+	  at what comes back: a hardware surface needs a surface of your own
+	  (SDL_CreateRGBSurface) to draw into, copied as in the case above; a
+	  software surface is already in RAM, so draw into it directly.
+
+	With SDL_SWSURFACE, the driver adds a buffer in RAM only where it
+	helps:
+	- in C2P modes (8 bits and less on ST, TT and Falcon) the program
+	  already draws into SDL's chunky buffer in RAM;
+	- without TT RAM or video card memory the screen itself is returned,
+	  as a buffer in ST-RAM would only be slower.
 
 Gem video:
 	Automatically used if xbios not available.
