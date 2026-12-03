@@ -148,7 +148,8 @@ typedef struct SDL_Surface {
 
 /** Used internally (read-only) */
 /*@{*/
-#define SDL_HWACCEL	0x00000100	/**< Blit uses hardware acceleration */
+/* 0x00000100 is taken by SDL_TRIPLEBUF */
+#define SDL_HWACCEL	0x00000200	/**< Blit uses hardware acceleration */
 #define SDL_SRCCOLORKEY	0x00001000	/**< Blit uses a source color key */
 #define SDL_RLEACCELOK	0x00002000	/**< Private flag */
 #define SDL_RLEACCEL	0x00004000	/**< Surface is RLE encoded */

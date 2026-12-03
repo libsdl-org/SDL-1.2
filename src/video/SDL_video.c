@@ -583,6 +583,9 @@ static void SDL_CreateShadowSurface(int depth)
 	if ( (SDL_VideoSurface->flags & SDL_DOUBLEBUF) == SDL_DOUBLEBUF ) {
 		SDL_ShadowSurface->flags |= SDL_DOUBLEBUF;
 	}
+	if ( (SDL_VideoSurface->flags & SDL_TRIPLEBUF) == SDL_TRIPLEBUF ) {
+		SDL_ShadowSurface->flags |= SDL_TRIPLEBUF;
+	}
 	return;
 }
 
@@ -661,7 +664,7 @@ SDL_Surface * SDL_SetVideoMode (int width, int height, int bpp, Uint32 flags)
 	is_opengl = ( ( flags & SDL_OPENGL ) == SDL_OPENGL );
 	if ( is_opengl ) {
 		/* These flags are for 2D video modes only */
-		flags &= ~(SDL_HWSURFACE|SDL_DOUBLEBUF);
+		flags &= ~(SDL_HWSURFACE|SDL_DOUBLEBUF|SDL_TRIPLEBUF);
 	}
 
 	/* Reset the keyboard here so event callbacks can run */
