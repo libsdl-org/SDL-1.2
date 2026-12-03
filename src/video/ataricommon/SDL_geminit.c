@@ -160,6 +160,9 @@ static OBJECT menu_obj[] = {
 	0, 0, 8, 1}
 };
 
+/* rsrc_obfix() converts the coordinates in place */
+static SDL_bool menu_obj_fixed = SDL_FALSE;
+
 SDL_bool GEM_CommonInit(Sint16 *ap_id, Sint16 *vdi_handle)
 {
 	int i;
@@ -224,8 +227,11 @@ void GEM_CommonCreateMenubar(_THIS)
 		return;
 
 	/* Menu bar to force desktop to restore its menu bar when going from fullscreen */
-	for (i = 0; i < sizeof(menu_obj)/sizeof(menu_obj[0]); ++i) {
-		rsrc_obfix(menu_obj, i);
+	if (!menu_obj_fixed) {
+		for (i = 0; i < sizeof(menu_obj)/sizeof(menu_obj[0]); ++i) {
+			rsrc_obfix(menu_obj, i);
+		}
+		menu_obj_fixed = SDL_TRUE;
 	}
 	GEM_menubar = &menu_obj[ROOT];
 
