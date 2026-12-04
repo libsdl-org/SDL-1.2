@@ -50,6 +50,7 @@
 #include "../ataricommon/SDL_xbiosevents_c.h"
 
 #include "SDL_xbios.h"
+#include "SDL_shifter.h"
 #include "SDL_xbios_milan.h"
 #include "SDL_xbios_sb3.h"
 #include "SDL_xbios_tveille.h"
@@ -642,6 +643,10 @@ static void XBIOS_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 	if (XBIOS_current->flags & XBIOSMODE_C2P) {
 		const int doubleline = (XBIOS_current->flags & XBIOSMODE_DOUBLELINE ? 1 : 0);
 
+		/* A palette set before this goes out with the converted buffer */
+		SDL_Shifter_converting = ((surface->flags & SDL_DOUBLEBUF) == SDL_DOUBLEBUF ?
+			(Uint32) XBIOS_screens[XBIOS_fbnum] : 1);
+
 		for (i=0;i<numrects;i++) {
 			int x1,x2;
 
@@ -677,6 +682,8 @@ static void XBIOS_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 			surface->pixels=((Uint8 *) XBIOS_screens[XBIOS_fbnum]) + src_offset;
 		}
 	}
+
+	SDL_Shifter_converting = 0;
 }
 
 static int XBIOS_FlipHWSurface(_THIS, SDL_Surface *surface)
@@ -692,6 +699,10 @@ static int XBIOS_FlipHWSurface(_THIS, SDL_Surface *surface)
 
 	if (XBIOS_current->flags & XBIOSMODE_C2P) {
 		const int doubleline = (XBIOS_current->flags & XBIOSMODE_DOUBLELINE ? 1 : 0);
+
+		/* A palette set before this goes out with the converted buffer */
+		SDL_Shifter_converting = ((surface->flags & SDL_DOUBLEBUF) == SDL_DOUBLEBUF ?
+			(Uint32) XBIOS_screens[XBIOS_fbnum] : 1);
 
 		dst_offset = this->offset_y * (XBIOS_pitch << doubleline) +
 				(this->offset_x & ~15) * XBIOS_current->depth / 8;
@@ -721,6 +732,8 @@ static int XBIOS_FlipHWSurface(_THIS, SDL_Surface *surface)
 			surface->pixels=((Uint8 *) XBIOS_screens[XBIOS_fbnum]) + src_offset;
 		}
 	}
+
+	SDL_Shifter_converting = 0;
 
 	return(0);
 }

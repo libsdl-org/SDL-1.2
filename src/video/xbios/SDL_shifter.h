@@ -30,6 +30,7 @@
 
 extern volatile Uint32 SDL_Shifter_vblcount;	/* VBLs so far, only the handler writes it */
 extern volatile Uint32 SDL_Shifter_pending;	/* video base address for the VBL handler to set, 0 if none */
+extern volatile Uint32 SDL_Shifter_converting;	/* buffer the C2P conversion of a flip writes, 1 if the shown one, 0 if none */
 extern volatile Uint16 SDL_Shifter_palcount;	/* colours to write, 0 if none */
 extern Uint16 SDL_Shifter_palfirst;
 

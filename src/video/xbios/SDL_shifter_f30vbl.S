@@ -31,6 +31,7 @@
 
 	.globl	SYM(SDL_Shifter_vblcount)
 	.globl	SYM(SDL_Shifter_pending)
+	.globl	SYM(SDL_Shifter_converting)
 	.globl	SYM(SDL_Shifter_palcount)
 	.globl	SYM(SDL_Shifter_palfirst)
 	.globl	SYM(SDL_Shifter_paletteF30)
@@ -49,22 +50,22 @@ SYM(SDL_Shifter_VblF30):
 
 	addql	#1,SYM(SDL_Shifter_vblcount)
 
-	movel	SYM(SDL_Shifter_pending),d0
-	beqs	vbl_palette
-
 	/* The Videl takes the base at VDB, when the frame's display begins.
 	   From VDB_MARGIN half-lines before VDB until VDE a write may miss this
 	   frame or be taken half written, so it is left for the next VBL. From
-	   VDE on the display is over and the write is taken at the next VDB */
+	   VDE on the display is over and the write is taken at the next VDB. */
 	movew	0xffff82a0:w,d1		| VFC
 	cmpw	0xffff82aa:w,d1		| VDE
 	bhss	vbl_write
 	movew	0xffff82a8:w,d2		| VDB
 	subqw	#VDB_MARGIN,d2
 	cmpw	d2,d1
-	bhss	vbl_palette
+	bhss	vbl_end
 
 vbl_write:
+	movel	SYM(SDL_Shifter_pending),d0
+	beqs	vbl_palette
+
 	movel	d0,d1
 	swap	d1
 	moveb	d1,0xffff8201:w
@@ -76,6 +77,13 @@ vbl_write:
 	clrl	SYM(SDL_Shifter_pending)
 
 vbl_palette:
+	/* While a flip converts, a palette waits for the buffer it converts into */
+	movel	SYM(SDL_Shifter_converting),d1
+	beqs	vbl_palette_write
+	cmpl	d0,d1
+	bnes	vbl_end
+
+vbl_palette_write:
 	movew	SYM(SDL_Shifter_palcount),d0
 	beqs	vbl_end
 	clrw	SYM(SDL_Shifter_palcount)

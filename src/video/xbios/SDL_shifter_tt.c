@@ -29,12 +29,19 @@ extern void SDL_Shifter_VblTT(void);
 extern volatile Uint32 SDL_Shifter_counter;
 
 Uint16 SDL_Shifter_paletteTT[256];	/* read by the VBL handler */
+Uint32 SDL_Shifter_screensize;		/* read by the VBL handler */
+
+static Uint32 screenSize(_THIS)
+{
+	const int doubleline = (XBIOS_current->flags & XBIOSMODE_DOUBLELINE ? 1 : 0);
+
+	return XBIOS_pitch * (XBIOS_current->height << doubleline);
+}
 
 static void flipVbuffers(_THIS)
 {
 	const Uint32 screen = (Uint32) XBIOS_screens[XBIOS_fbnum];
-	const int doubleline = (XBIOS_current->flags & XBIOSMODE_DOUBLELINE ? 1 : 0);
-	const Uint32 screensize = XBIOS_pitch * (XBIOS_current->height << doubleline);
+	const Uint32 screensize = screenSize(this);
 	Uint32 vbl;
 
 	XBIOS_swapVbuffers(this);
@@ -50,8 +57,7 @@ static void flipTriple(_THIS)
 {
 	static Uint32 last_vbl;
 	const Uint32 oldest = (Uint32) XBIOS_screens[2];
-	const int doubleline = (XBIOS_current->flags & XBIOSMODE_DOUBLELINE ? 1 : 0);
-	const Uint32 screensize = XBIOS_pitch * (XBIOS_current->height << doubleline);
+	const Uint32 screensize = screenSize(this);
 	Uint32 vbl;
 
 	/* Replaces the buffer set last if the video counter hasn't been reloaded from it yet */
@@ -77,6 +83,8 @@ static int setColors(_THIS, int firstcolor, int ncolors, SDL_Color *colors)
 
 	/* Stops the handler from writing a partly copied palette */
 	SDL_Shifter_palcount = 0;
+
+	SDL_Shifter_screensize = screenSize(this);
 
 	for(i = 0; i < ncolors; i++) {
 		r = colors[i].r;
