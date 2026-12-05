@@ -65,6 +65,7 @@ struct SDL_PrivateVideoData {
 	Uint16	buf2scr_ops;		/* Operations to get buffer to screen */
 	void *buffer1;				/* Our shadow buffers */
 	void *buffer2;
+	short offset_x, offset_y;	/* Position of the fullscreen surface on the screen */
 
 	/* VDI infos */
 	short full_w, full_h;		/* Fullscreen size */
@@ -146,6 +147,8 @@ struct SDL_PrivateVideoData {
 #define SDL_modelist		(this->hidden->SDL_modelist)
 #define GEM_icon			(this->hidden->icon)
 #define GEM_fullscreen		(this->hidden->fullscreen)
+#define GEM_offset_x		(this->hidden->offset_x)
+#define GEM_offset_y		(this->hidden->offset_y)
 #define GEM_menubar			(this->hidden->menubar)
 #define GEM_cursor			(this->hidden->cursor)
 #define GEM_prev_cursor		(this->hidden->prev_cursor)

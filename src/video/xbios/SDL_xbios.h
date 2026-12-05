@@ -70,6 +70,7 @@ struct SDL_PrivateVideoData {
 	void *shadowscreenmem;		/* Pointers to shadow screen buffer */
 	int frame_number;		/* Number of frame for double buffer */
 	int pitch;			/* Destination line width for C2P */
+	int offset;			/* Byte offset of the centred surface in a screen buffer */
 
 	const xbiosmode_t *current;	/* Current set mode */
 	int SDL_nummodes[NUM_MODELISTS];
@@ -131,6 +132,7 @@ enum {
 #define XBIOS_shadowscreenmem	(this->hidden->shadowscreenmem)
 #define XBIOS_fbnum		(this->hidden->frame_number)
 #define XBIOS_pitch		(this->hidden->pitch)
+#define XBIOS_offset		(this->hidden->offset)
 #define XBIOS_current		(this->hidden->current)
 
 #define TT_palette		(this->hidden->palette.pal16)

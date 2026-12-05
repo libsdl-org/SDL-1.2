@@ -189,8 +189,8 @@ static SDL_VideoDevice *GEM_CreateDevice(int devindex)
 	device->FreeHWSurface = GEM_FreeHWSurface;
 	device->ToggleFullScreen = NULL;
 
-	/* A fullscreen surface smaller than the desktop is supported, it is
-	 * placed inside a screen sized surface by SDL_SetVideoMode()
+	/* A fullscreen surface smaller than the desktop is supported, the
+	 * driver centres it on the screen (GEM_offset_x/y)
 	 */
 	device->handles_any_size = 1;
 
@@ -655,18 +655,14 @@ static SDL_Surface *GEM_SetVideoMode(_THIS, SDL_Surface *current,
 {
 	Uint32 modeflags, screensize;
 	SDL_bool use_shadow1, use_shadow2;
-#if SDL_VIDEO_OPENGL
-	int surf_width, surf_height;
-#endif
+	int buf_width;
 
-	/* width must be multiple of 16, for vro_cpyfm() and c2p_convert() */
-	if ((width & 15) != 0) {
-		width = (width | 15) +1;
-	}
-#if SDL_VIDEO_OPENGL
-	surf_width = width;
-	surf_height = height;
-#endif
+	/* Buffer lines hold whole groups of 16 pixels, for vro_cpyfm() and
+	 * c2p_convert(). The surface keeps the requested size: a fullscreen one
+	 * is centred on the screen by the driver, so SDL_SetVideoMode() gives it
+	 * no offset and a software surface needs no locking.
+	 */
+	buf_width = (width + 15) & ~15;
 
 	/*--- Verify if asked mode can be used ---*/
 	if (VDI_bpp != bpp) {
@@ -679,12 +675,6 @@ static SDL_Surface *GEM_SetVideoMode(_THIS, SDL_Surface *current,
 			SDL_SetError("%dx%d mode is too large", width, height);
 			return(NULL);
 		}
-
-		/* Hand back a screen sized surface, SDL_SetVideoMode() shrinks it to
-		 * the asked dimensions and centers it using surface->offset
-		 */
-		width = VDI_w;
-		height = VDI_h;
 	}
 
 	/*--- Allocate the new pixel format for the screen ---*/
@@ -693,7 +683,7 @@ static SDL_Surface *GEM_SetVideoMode(_THIS, SDL_Surface *current,
 		return(NULL);
 	}
 
-	screensize = width * height * VDI_pixelsize;
+	screensize = buf_width * height * VDI_pixelsize;
 
 #ifdef DEBUG_VIDEO_GEM
 	printf("sdl:video:gem: setvideomode(): %dx%dx%d = %d\n", width, height, bpp, screensize);
@@ -870,26 +860,30 @@ static SDL_Surface *GEM_SetVideoMode(_THIS, SDL_Surface *current,
 	current->offset = 0;
 	this->offset_x = 0;
 	this->offset_y = 0;
+
+	GEM_offset_x = 0;
+	GEM_offset_y = 0;
+	if (flags & SDL_FULLSCREEN) {
+		if (GEM_bufops & B2S_C2P_1TOS) {
+			/* c2p writes whole groups of 16 pixels */
+			GEM_offset_x = ((VDI_w - buf_width) / 2) & ~15;
+		} else {
+			GEM_offset_x = (VDI_w - width) / 2;
+		}
+		GEM_offset_y = (VDI_h - height) / 2;
+	}
+
 	if (use_shadow1) {
 		current->pixels = GEM_buffer1;
-		current->pitch = width * VDI_pixelsize;
+		current->pitch = buf_width * VDI_pixelsize;
 	} else {
-		current->pixels = VDI_screen;
+		current->pixels = (Uint8 *) VDI_screen +
+			GEM_offset_y * VDI_pitch + GEM_offset_x * VDI_pixelsize;
 		current->pitch = VDI_pitch;
 	}
 
 #if SDL_VIDEO_OPENGL
 	if (flags & SDL_OPENGL) {
-		/* SDL_SetVideoMode() centers a 2D surface only */
-		if (flags & SDL_FULLSCREEN) {
-			this->offset_x = (width - surf_width) / 2;
-			this->offset_y = (height - surf_height) / 2;
-			current->offset = this->offset_y * current->pitch +
-				this->offset_x * VDI_pixelsize;
-			current->w = surf_width;
-			current->h = surf_height;
-		}
-
 		if (!SDL_AtariGL_Init(this, current)) {
 			GEM_FreeBuffers(this);
 			SDL_SetError("Can not create OpenGL context");
@@ -945,7 +939,8 @@ static void GEM_UpdateRectsFullscreen(_THIS, int numrects, SDL_Rect *rects)
 		int destpitch;
 
 		if (GEM_bufops & B2S_C2P_1TOS) {
-			destscr = VDI_screen;
+			destscr = (Uint8 *) VDI_screen +
+				GEM_offset_y * VDI_pitch + GEM_offset_x * VDI_bpp / 8;
 			destpitch = VDI_pitch;
 		} else {
 			destscr = GEM_buffer2;
@@ -974,21 +969,11 @@ static void GEM_UpdateRectsFullscreen(_THIS, int numrects, SDL_Rect *rects)
 	if (GEM_bufops & (B2S_VROCPYFM_1TOS|B2S_VROCPYFM_2TOS)) {
 		MFDB mfdb_src;
 		short blitcoords[8];
-		int surf_width;
-
-		/* The buffer covers the whole screen, the rectangles are given in
-		 * screen coordinates
-		 */
-		/* Need to be a multiple of 16 pixels */
-		surf_width=VDI_w;
-		if ((surf_width & 15) != 0) {
-			surf_width = (surf_width | 15) + 1;
-		}
 
 		mfdb_src.fd_addr=surface->pixels;
-		mfdb_src.fd_w=surf_width;
-		mfdb_src.fd_h=VDI_h;
-		mfdb_src.fd_wdwidth= (surface->pitch/VDI_pixelsize) >> 4;
+		mfdb_src.fd_w=surface->pitch/VDI_pixelsize;
+		mfdb_src.fd_h=surface->h;
+		mfdb_src.fd_wdwidth=mfdb_src.fd_w >> 4;
 		mfdb_src.fd_nplanes=surface->format->BitsPerPixel;
 		mfdb_src.fd_stand=
 			mfdb_src.fd_r1=
@@ -999,10 +984,14 @@ static void GEM_UpdateRectsFullscreen(_THIS, int numrects, SDL_Rect *rects)
 		}
 
 		for ( i=0; i<numrects; ++i ) {
-			blitcoords[0] = blitcoords[4] = rects[i].x;
-			blitcoords[1] = blitcoords[5] = rects[i].y;
-			blitcoords[2] = blitcoords[6] = rects[i].x + rects[i].w - 1;
-			blitcoords[3] = blitcoords[7] = rects[i].y + rects[i].h - 1;
+			blitcoords[0] = rects[i].x;
+			blitcoords[1] = rects[i].y;
+			blitcoords[2] = rects[i].x + rects[i].w - 1;
+			blitcoords[3] = rects[i].y + rects[i].h - 1;
+			blitcoords[4] = GEM_offset_x + blitcoords[0];
+			blitcoords[5] = GEM_offset_y + blitcoords[1];
+			blitcoords[6] = GEM_offset_x + blitcoords[2];
+			blitcoords[7] = GEM_offset_y + blitcoords[3];
 
 			vro_cpyfm(VDI_handle, S_ONLY, blitcoords, &mfdb_src, &VDI_dst_mfdb);
 		}
@@ -1043,71 +1032,13 @@ static void GEM_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 
 static int GEM_FlipHWSurfaceFullscreen(_THIS, SDL_Surface *surface)
 {
-	int surf_width;
+	SDL_Rect rect;
 
-	/* The buffer covers the whole screen and the surface is centered inside
-	 * it, so source and destination share the same coordinates
-	 */
-	/* Need to be a multiple of 16 pixels */
-	surf_width=VDI_w;
-	if ((surf_width & 15) != 0) {
-		surf_width = (surf_width | 15) + 1;
-	}
-
-	if (GEM_bufops & (B2S_C2P_1TO2|B2S_C2P_1TOS)) {
-		void *destscr;
-		int destpitch;
-		int x1,x2;
-
-		if (GEM_bufops & B2S_C2P_1TOS) {
-			destscr = VDI_screen;
-			destpitch = VDI_pitch;
-		} else {
-			destscr = GEM_buffer2;
-			destpitch = surface->pitch;
-		}
-
-		/* c2p writes whole groups of 16 pixels */
-		x1 = this->offset_x & ~15;
-		x2 = this->offset_x + surface->w;
-		if (x2 & 15) {
-			x2 = (x2 | 15) +1;
-		}
-
-		SDL_Atari_C2pConvert(
-			surface->pixels, destscr,
-			x1, this->offset_y,
-			x2-x1, surface->h,
-			SDL_FALSE, 8,
-			surface->pitch, destpitch
-		);
-	}
-
-	if (GEM_bufops & (B2S_VROCPYFM_1TOS|B2S_VROCPYFM_2TOS)) {
-		MFDB mfdb_src;
-		short blitcoords[8];
-
-		mfdb_src.fd_w=surf_width;
-		mfdb_src.fd_h=VDI_h;
-		mfdb_src.fd_wdwidth=mfdb_src.fd_w >> 4;
-		mfdb_src.fd_nplanes=surface->format->BitsPerPixel;
-		mfdb_src.fd_stand=
-			mfdb_src.fd_r1=
-			mfdb_src.fd_r2=
-			mfdb_src.fd_r3= 0;
-		if (GEM_bufops & B2S_VROCPYFM_1TOS) {
-			mfdb_src.fd_addr=surface->pixels;
-		} else {
-			mfdb_src.fd_addr=GEM_buffer2;
-		}
-
-		blitcoords[0] = blitcoords[4] = this->offset_x;
-		blitcoords[1] = blitcoords[5] = this->offset_y;
-		blitcoords[2] = blitcoords[6] = this->offset_x + surface->w - 1;
-		blitcoords[3] = blitcoords[7] = this->offset_y + surface->h - 1;
-
-		vro_cpyfm(VDI_handle, S_ONLY, blitcoords, &mfdb_src, &VDI_dst_mfdb);
-	}
+	rect.x = 0;
+	rect.y = 0;
+	rect.w = surface->w;
+	rect.h = surface->h;
+	GEM_UpdateRectsFullscreen(this, 1, &rect);
 
 	return(0);
 }

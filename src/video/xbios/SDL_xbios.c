@@ -461,14 +461,17 @@ static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current,
 	int num_buffers;
 	xbiosmode_t *new_video_mode;
 	Uint32 new_screen_size;
-	Uint32 modeflags, lineWidth;
+	Uint32 modeflags, lineWidth, chunkyPitch = 0;
+	int doubleline;
 	Uint32 rmask, gmask, bmask, amask;
 
 	/* Free current buffers */
 	XBIOS_FreeBuffers(this);
 
-	/* Use the smallest listed mode the requested size fits in.
-	   SDL_SetVideoMode() centers the surface inside it. */
+	/* Use the smallest listed mode the requested size fits in. The surface
+	   keeps the requested size and the driver centres it inside the mode, so
+	   SDL_SetVideoMode() gives it no offset and a software surface needs no
+	   locking. */
 	bpp = (bpp+7)/8-1;
 	best = -1;
 	for (mode=0; SDL_modelist[bpp][mode]; ++mode) {
@@ -483,9 +486,8 @@ static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current,
 		SDL_SetError("Couldn't find requested mode in list");
 		return(NULL);
 	}
-	width = SDL_modelist[bpp][best]->w;
-	height = SDL_modelist[bpp][best]->h;
 	new_video_mode = SDL_xbiosmode[bpp][best];
+	doubleline = (new_video_mode->flags & XBIOSMODE_DOUBLELINE ? 1 : 0);
 
 	modeflags = SDL_FULLSCREEN | SDL_PREALLOC | SDL_HWPALETTE;
 	/* By default keep the hardware flag */
@@ -494,19 +496,25 @@ static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current,
 	/* Allocate needed buffers: simple/double buffer and shadow surface */
 	new_depth = new_video_mode->depth < 8 ? 8 : new_video_mode->depth;
 
-	lineWidth = XBIOS_getLineWidth(this, new_video_mode, width, new_depth);
+	lineWidth = XBIOS_getLineWidth(this, new_video_mode, new_video_mode->width, new_depth);
 
-	new_screen_size = lineWidth * height;
+	new_screen_size = lineWidth * new_video_mode->height;
 	new_screen_size += 255; /* To align on a 256 byte adress */
 
 	if (new_video_mode->flags & XBIOSMODE_C2P) {
-		XBIOS_shadowscreenmem = Atari_SysMalloc(new_screen_size, MX_PREFTTRAM);
+		Uint32 shadow_size;
+
+		/* C2P converts whole groups of 16 pixels */
+		chunkyPitch = (width + 15) & ~15;
+		shadow_size = chunkyPitch * height + 255;
+
+		XBIOS_shadowscreenmem = Atari_SysMalloc(shadow_size, MX_PREFTTRAM);
 
 		if (XBIOS_shadowscreenmem == NULL) {
-			SDL_SetError("Can not allocate %d KB for shadow buffer", new_screen_size>>10);
+			SDL_SetError("Can not allocate %d KB for shadow buffer", shadow_size>>10);
 			return (NULL);
 		}
-		SDL_memset(XBIOS_shadowscreenmem, 0, new_screen_size);
+		SDL_memset(XBIOS_shadowscreenmem, 0, shadow_size);
 
 		XBIOS_shadowscreen=(void *) (( (long) XBIOS_shadowscreenmem+255) & 0xFFFFFF00UL);
 
@@ -515,7 +523,7 @@ static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current,
 	}
 
 	/* Output buffer needs to be twice in size for the software double-line mode */
-	if (new_video_mode->flags & XBIOSMODE_DOUBLELINE) {
+	if (doubleline) {
 		new_screen_size <<= 1;
 	}
 	/* Output buffer for 4-bit modes is just half the size */
@@ -579,20 +587,31 @@ static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current,
 
 	current->w = width;
 	current->h = height;
-	current->pitch = lineWidth;
+	current->offset = 0;
+	this->offset_x = 0;
+	this->offset_y = 0;
 
-	if (XBIOS_shadowscreen)
+	if (XBIOS_shadowscreen) {
+		/* C2P writes whole groups of 16 pixels */
+		const int x = ((new_video_mode->width - chunkyPitch) / 2) & ~15;
+		const int y = (new_video_mode->height - height) / 2;
+
+		XBIOS_offset = y * (XBIOS_pitch << doubleline) + x * new_video_mode->depth / 8;
+
+		current->pitch = chunkyPitch;
 		current->pixels = XBIOS_shadowscreen;
-	else
-		current->pixels = XBIOS_screens[XBIOS_fbnum];
+	} else {
+		const int x = (new_video_mode->width - width) / 2;
+		const int y = (new_video_mode->height - height) / 2;
+
+		XBIOS_offset = y * lineWidth + x * current->format->BytesPerPixel;
+
+		current->pitch = lineWidth;
+		current->pixels = (Uint8 *) XBIOS_screens[XBIOS_fbnum] + XBIOS_offset;
+	}
 
 #if SDL_VIDEO_OPENGL
 	if (flags & SDL_OPENGL) {
-		/* SDL_SetVideoMode() sets the offsets of a 2D surface only */
-		current->offset = 0;
-		this->offset_x = 0;
-		this->offset_y = 0;
-
 		if (!SDL_AtariGL_Init(this, current)) {
 			XBIOS_FreeBuffers(this);
 			SDL_SetError("Can not create OpenGL context");
@@ -640,15 +659,7 @@ static void XBIOS_UnlockHWSurface(_THIS, SDL_Surface *surface)
 
 static void XBIOS_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 {
-	/* SDL_UpdateRects() already added surface->offset_[xy] to each rect's coordinates */
 	SDL_Surface *surface = this->screen;
-
-	/*
-	 * SDL_LockSurface() adds surface->offset to surface->pixels
-	 * NOTE: documentation explicitly discourages to call this
-	 *       function while the screen surface is locked
-	 */
-	int src_offset = (surface->locked ? -surface->offset : 0);
 	int i;
 
 	if (XBIOS_current->flags & XBIOSMODE_C2P) {
@@ -669,7 +680,7 @@ static void XBIOS_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 
 			/* Convert chunky to planar screen */
 			SDL_Atari_C2pConvert(
-				surface->pixels + src_offset, XBIOS_screens[XBIOS_fbnum],
+				XBIOS_shadowscreen, (Uint8 *) XBIOS_screens[XBIOS_fbnum] + XBIOS_offset,
 				x1, rects[i].y,
 				x2-x1, rects[i].h,
 				doubleline, XBIOS_current->depth,
@@ -689,8 +700,7 @@ static void XBIOS_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 
 		XBIOS_fbnum ^= 1;
 		if (!XBIOS_shadowscreen) {
-			src_offset = (surface->locked ? surface->offset : 0);
-			surface->pixels=((Uint8 *) XBIOS_screens[XBIOS_fbnum]) + src_offset;
+			surface->pixels = (Uint8 *) XBIOS_screens[XBIOS_fbnum] + XBIOS_offset;
 		}
 	}
 
@@ -699,10 +709,6 @@ static void XBIOS_UpdateRects(_THIS, int numrects, SDL_Rect *rects)
 
 static int XBIOS_FlipHWSurface(_THIS, SDL_Surface *surface)
 {
-	/* SDL_LockSurface() adds surface->offset to surface->pixels */
-	int src_offset = (surface->locked ? 0 : surface->offset);
-	int dst_offset;
-
 	if (XBIOS_current->flags & XBIOSMODE_C2P) {
 		const int doubleline = (XBIOS_current->flags & XBIOSMODE_DOUBLELINE ? 1 : 0);
 
@@ -710,14 +716,11 @@ static int XBIOS_FlipHWSurface(_THIS, SDL_Surface *surface)
 		SDL_Shifter_converting = ((surface->flags & SDL_DOUBLEBUF) == SDL_DOUBLEBUF ?
 			(Uint32) XBIOS_screens[XBIOS_fbnum] : 1);
 
-		dst_offset = this->offset_y * (XBIOS_pitch << doubleline) +
-				(this->offset_x & ~15) * XBIOS_current->depth / 8;
-
 		/* Convert chunky to planar screen */
 		SDL_Atari_C2pConvert(
-			surface->pixels + src_offset, ((Uint8 *)XBIOS_screens[XBIOS_fbnum]) + dst_offset,
+			XBIOS_shadowscreen, (Uint8 *) XBIOS_screens[XBIOS_fbnum] + XBIOS_offset,
 			0, 0,
-			surface->w, surface->h,
+			surface->pitch, surface->h,
 			doubleline, XBIOS_current->depth,
 			surface->pitch, XBIOS_pitch
 		);
@@ -734,8 +737,7 @@ static int XBIOS_FlipHWSurface(_THIS, SDL_Surface *surface)
 
 		XBIOS_fbnum ^= 1;
 		if (!XBIOS_shadowscreen) {
-			src_offset = (surface->locked ? surface->offset : 0);
-			surface->pixels=((Uint8 *) XBIOS_screens[XBIOS_fbnum]) + src_offset;
+			surface->pixels = (Uint8 *) XBIOS_screens[XBIOS_fbnum] + XBIOS_offset;
 		}
 	}
 
