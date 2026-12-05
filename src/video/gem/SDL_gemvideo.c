@@ -751,6 +751,17 @@ static SDL_Surface *GEM_SetVideoMode(_THIS, SDL_Surface *current,
 		 */
 		if (VDI_screen && (VDI_format==VDI_FORMAT_PACK) && !use_shadow1) {
 			modeflags |= SDL_HWSURFACE;
+
+			/* If asked for a software surface, returning a hardware one leads
+			 * to usage of the shadow buffer, which is what we want. However
+			 * if there's only ST RAM available and no graphics card, the shadow
+			 * buffer would only add a copy into the same RAM.
+			 */
+			if ((flags & SDL_HWSURFACE) == SDL_SWSURFACE
+					&& Atari_IsStRam(VDI_screen)
+					&& Atari_SysMalloc(-1L, MX_TTRAM) == NULL) {
+				modeflags &= ~SDL_HWSURFACE;
+			}
 		} else {
 			modeflags |= SDL_SWSURFACE;
 		}

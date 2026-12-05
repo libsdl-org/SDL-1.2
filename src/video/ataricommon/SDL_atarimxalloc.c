@@ -53,3 +53,14 @@ void *Atari_SysMalloc(Uint32 size, Uint16 alloc_type)
 		return (void *) Malloc(size);
 	}
 }
+
+static long get_phystop(void)
+{
+	return *(volatile long *) 0x42e;
+}
+
+SDL_bool Atari_IsStRam(const void *addr)
+{
+	/* phystop is the end of ST RAM */
+	return (unsigned long) addr < (unsigned long) Supexec(get_phystop);
+}

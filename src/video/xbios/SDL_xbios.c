@@ -557,7 +557,7 @@ static SDL_Surface *XBIOS_SetVideoMode(_THIS, SDL_Surface *current,
 	}
 
 	if ((flags & SDL_HWSURFACE) == SDL_SWSURFACE && !(new_video_mode->flags & XBIOSMODE_C2P)
-			&& (cookie_nova || ((long) XBIOS_screens[0]) >= 0x01000000 || Atari_SysMalloc(-1L, MX_TTRAM) != NULL)) {
+			&& (!Atari_IsStRam(XBIOS_screens[0]) || Atari_SysMalloc(-1L, MX_TTRAM) != NULL)) {
 		/* If asked for a software surface, returning a hardware one leads to usage
 		 * of the shadow buffer which is what we want. However if there's only
 		 * ST RAM available and no graphics card, there's no point in creating

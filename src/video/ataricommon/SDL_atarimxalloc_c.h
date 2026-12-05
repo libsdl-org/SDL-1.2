@@ -36,4 +36,6 @@
 
 extern void *Atari_SysMalloc(Uint32 size, Uint16 alloc_type);
 
+extern SDL_bool Atari_IsStRam(const void *addr);
+
 #endif /* _SDL_ATARI_MXALLOC_H_ */
