@@ -141,6 +141,13 @@ WMcursor *GEM_CreateWMCursor(_THIS,
 
 int GEM_ShowWMCursor(_THIS, WMcursor *cursor)
 {
+	/* In fullscreen the program draws into the screen without hiding the
+	   VDI mouse, which would then restore stale pixels whenever it moves.
+	   SDL draws its own cursor there instead, as with xbios video. */
+	if (GEM_fullscreen) {
+		cursor = NULL;
+	}
+
 	GEM_cursor = cursor;
 
 	GEM_CheckMouseMode(this);
@@ -149,7 +156,7 @@ int GEM_ShowWMCursor(_THIS, WMcursor *cursor)
 	printf("sdl:video:gem: ShowWMCursor(0x%08x)\n", (long) cursor);
 #endif
 
-	return 1;
+	return !GEM_fullscreen;
 }
 
 /* The pointer belongs to the application as long as it asked for the input

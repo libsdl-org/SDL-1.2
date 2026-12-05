@@ -767,10 +767,10 @@ static SDL_Surface *GEM_SetVideoMode(_THIS, SDL_Surface *current,
 
 		GEM_fullscreen = SDL_TRUE;
 
-		/* We own the screen, so we own the input as well: the AES sends
-		 * no WM_TOPPED to tell us so
+		/* We own the screen, so we own the input and the pointer as well:
+		 * the AES sends no WM_TOPPED to tell us so
 		 */
-		SDL_PrivateAppActive(1, SDL_APPINPUTFOCUS);
+		SDL_PrivateAppActive(1, SDL_APPINPUTFOCUS|SDL_APPMOUSEFOCUS);
 	} else {
 		int old_win_type;
 		GRECT gr;
