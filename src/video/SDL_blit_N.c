@@ -992,10 +992,12 @@ static void Blit_RGB888_index8(SDL_BlitInfo *info)
 #ifdef USE_DUFFS_LOOP
 			DUFFS_LOOP(
 				RGB888_RGB332(*dst++, *src);
+				++src;
 			, width);
 #else
 			for ( c=width/4; c; --c ) {
 				/* Pack RGB into 8bit pixel */
+				RGB888_RGB332(*dst++, *src);
 				++src;
 				RGB888_RGB332(*dst++, *src);
 				++src;
